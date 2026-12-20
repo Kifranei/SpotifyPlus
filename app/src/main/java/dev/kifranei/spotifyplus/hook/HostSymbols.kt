@@ -29,8 +29,13 @@ package dev.kifranei.spotifyplus.hook
  *                        on-platform flow ("无法分享"); hooked to answer false for our ids.
  */
 object HostSymbols {
-    const val SPARE_ID_SAVE = "qr-code"
-    const val SPARE_ID_SHARE = "spotify-on-platform-users-nearby"
+    /**
+     * Donor ids borrowed for 「保存图片」/「分享图片」, tried in order — first existing singleton wins.
+     * qr-code was the ideal zero-cost donor (dead feature, hidden everywhere) but Spotify removed it in 9.2.x;
+     * the on-platform create-group entry is the fallback (same mechanically-proven family as users-nearby).
+     */
+    val SPARE_ID_SAVE_CANDIDATES = listOf("qr-code", "spotify-on-platform-create-group")
+    val SPARE_ID_SHARE_CANDIDATES = listOf("spotify-on-platform-users-nearby")
 
     class Table(val version: String, val names: Map<String, String>) {
         operator fun get(key: String): String? = names[key]
@@ -88,6 +93,31 @@ object HostSymbols {
                 "share.id.share" to "p.g471",
                 "share.onPlatform" to "p.qwo1",
                 "share.onPlatform.m" to "i",
+            ),
+        ),
+        version(
+            "9.2.8.2978",
+            mapOf(
+                "menuVm" to "p.i1o",
+                "headers" to "p.sw80",
+                "share.dest" to "p.psw",
+                "share.more" to "p.ogq0",
+                "share.resolver" to "p.myr0",
+                "share.resolver.m" to "h",
+                "share.config" to "p.ikv",
+                "share.unit" to "p.zin1",
+                "share.setFactory" to "p.tzv1",
+                "share.setFactory.m" to "j",
+                "share.lazyMap" to "p.rst0",
+                "share.hiddenSet" to "p.yxc1",
+                "share.finalList" to "p.kl10",
+                "share.finalList.m" to "i",
+                "share.filter" to "p.iaw1",
+                "share.filter.m" to "j",
+                "share.id.save" to "p.iic1",
+                "share.id.share" to "p.ejc1",
+                "share.onPlatform" to "p.z9w1",
+                "share.onPlatform.m" to "q",
             ),
         ),
     )

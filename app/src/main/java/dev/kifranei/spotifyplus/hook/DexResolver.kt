@@ -42,9 +42,9 @@ object DexResolver {
     private const val CACHE = "spotifyplus_dexcache"
     /**
      * Bump whenever discovery gains keys: a cached result from an older discovery would silently lack them (the module
-     * versionCode does not change between test builds). 3: `share.onPlatform(.m)`.
+     * versionCode does not change between test builds). 3: `share.onPlatform(.m)`. 4: donor-id candidate lists (qr-code removed in 9.2.x).
      */
-    private const val SCHEMA = 3
+    private const val SCHEMA = 4
 
     data class Resolved(val menuVmClass: String?, val headersClass: String?, val share: Map<String, String>?, val how: String)
 
@@ -162,9 +162,13 @@ object DexResolver {
         }?.name ?: destBase.name
         out["share.dest"] = destName
 
-        for ((key, value) in listOf("share.id.save" to HostSymbols.SPARE_ID_SAVE, "share.id.share" to HostSymbols.SPARE_ID_SHARE)) {
-            b.findMethod { matcher { usingEqStrings(value) } }.filter { it.isStaticInitializer }.map { it.className }
-                .firstOrNull { cl.tryLoad(it)?.superclass == idType }?.let { out[key] = it }
+        for ((key, candidates) in listOf("share.id.save" to HostSymbols.SPARE_ID_SAVE_CANDIDATES, "share.id.share" to HostSymbols.SPARE_ID_SHARE_CANDIDATES)) {
+            // donor preference order: first candidate whose singleton still exists wins (qr-code was removed in 9.2.x)
+            for (value in candidates) {
+                val hit = b.findMethod { matcher { usingEqStrings(value) } }.filter { it.isStaticInitializer }.map { it.className }
+                    .firstOrNull { cl.tryLoad(it)?.superclass == idType }
+                if (hit != null) { out[key] = hit; break }
+            }
         }
         b.findMethod { matcher { usingStrings(ANCHOR_RESOLVER) } }.firstOrNull { m ->
             m.isMethod && m.paramTypeNames == listOf(idType.name) && m.returnTypeName == destBase.name

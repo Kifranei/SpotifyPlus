@@ -83,13 +83,15 @@ object ShareMenuLogic {
  *    transparent sticker); it is flattened by [StoryCard] so the saved image keeps the card colour.
  *
  * Mechanism: build two extra download-destination instances (same ctor args as the real one → same icon/kinds scaffolding), key them in the
- * resolver map under two otherwise-unused existing id singletons (qr-code, users-nearby), append those ids to the config list right
+ * resolver map under two otherwise-unused existing id singletons (donor candidates: qr-code →
+ * spotify-on-platform-create-group for save, users-nearby for share), append those ids to the config list right
  * after `copy-link`, override `a()/c()/e()` for our instances and replace `f()` with our click handler.
  * Labels are fake string-resource ids answered from a `Resources.getText` hook.
  */
 object ShareMenuHook {
     private const val T = "share-menu: "
-    private val OUR_IDS = setOf(HostSymbols.SPARE_ID_SAVE, HostSymbols.SPARE_ID_SHARE)
+    /** Values of the borrowed donor ids, filled at install time (which donor won depends on the Spotify version). */
+    private val ourIdValues = Collections.synchronizedSet(mutableSetOf<String>())
     private val logLookups = java.util.concurrent.atomic.AtomicInteger()
     private const val ID_COPY_LINK = "copy-link"
 
@@ -139,14 +141,15 @@ object ShareMenuHook {
             aMethod.returnType != xn31) {
             SpotifyPlusLog.w(T + "structure mismatch xn31=$xn31 om31=$om31 o=$oMethod uas=$uasCtor f=$fMethod — share-menu entries disabled"); return false
         }
-        // our two id singletons, verified by their string value
-        for ((key, expect) in listOf("share.id.save" to HostSymbols.SPARE_ID_SAVE, "share.id.share" to HostSymbols.SPARE_ID_SHARE)) {
+        // our two id singletons, verified by their string value (candidate lists — the donor that resolved this version)
+        for ((key, candidates) in listOf("share.id.save" to HostSymbols.SPARE_ID_SAVE_CANDIDATES, "share.id.share" to HostSymbols.SPARE_ID_SHARE_CANDIDATES)) {
             val c = cls(key) ?: continue
             val inst = runCatching { c.getDeclaredField("d").also { it.isAccessible = true }.get(null) }.getOrNull()
                 ?: runCatching { c.declaredFields.firstOrNull { Modifier.isStatic(it.modifiers) && it.type == c }?.also { it.isAccessible = true }?.get(null) }.getOrNull()
                 ?: continue
             val v = idValue(xn31, inst)
-            if (v == expect) ids += inst else SpotifyPlusLog.w(T + "id ${c.name} value=$v != $expect, skipped")
+            if (v != null && v in candidates) { ids += inst; ourIdValues += v }
+            else SpotifyPlusLog.w(T + "id ${c.name} value=$v not in $candidates, skipped")
         }
         if (ids.size < 2) { SpotifyPlusLog.w(T + "need 2 spare ids, got ${ids.size} — disabled"); ids.clear(); return false }
         unit = runCatching { cls("share.unit")!!.getField("a").get(null) }.getOrNull()?.takeIf { it.toString() == "kotlin.Unit" }
@@ -166,7 +169,7 @@ object ShareMenuHook {
                 runCatching { ensureInjected(cl, p.thisObject ?: return, aft, xn31) }
                     .onFailure { SpotifyPlusLog.w(T + "inject failed", it) }
                 val id = p.args.getOrNull(0)?.let { idValue(xn31, it) }
-                if (id != null && (id in OUR_IDS || logLookups.incrementAndGet() <= 40)) SpotifyPlusLog.i(T + "resolver lookup id=$id")
+                if (id != null && (id in ourIdValues || logLookups.incrementAndGet() <= 40)) SpotifyPlusLog.i(T + "resolver lookup id=$id")
             }
         }); done += "resolver.${oMethod.name}"
         // 1b. ROOT-CAUSE FIX (a): the host builds its destination list from the resolver's lazy map values the first time the
@@ -197,7 +200,7 @@ object ShareMenuHook {
             ModernHookRuntime.hookMethod(ctor, object : ModernHookRuntime.MethodHook() {
                 override fun beforeHookedMethod(p: ModernHookRuntime.MethodHookParam) {
                     val set = p.args[si] as? Set<*> ?: return
-                    val hit = set.filter { it != null && (it in ids || idValue(xn31, it) in OUR_IDS) }
+                    val hit = set.filter { it != null && (it in ids || idValue(xn31, it) in ourIdValues) }
                     if (hit.isEmpty()) return
                     p.args[si] = LinkedHashSet(set.filter { it !in hit })
                     SpotifyPlusLog.i(T + "hidden-set ${set.mapNotNull { it?.let { x -> idValue(xn31, x) } }} -> stripped ${hit.map { idValue(xn31, it!!) }}")
@@ -219,7 +222,7 @@ object ShareMenuHook {
                         val cfg = runCatching { (listField?.get(p.args[0]) as? List<*>)?.map { idValue(xn31, it!!) } }.getOrNull()
                         val got = r.map { d -> d?.let { runCatching { idValue(xn31, d.javaClass.getMethod("a").invoke(d)!!) }.getOrNull() } }
                         SpotifyPlusLog.i(T + "final list: config=$cfg rendered=$got")
-                        if (got.none { it in OUR_IDS }) {
+                        if (got.none { it in ourIdValues }) {
                             SpotifyPlusLog.w(T + "our entries NOT in final list -> fallback insert")
                             val mine = items.values.map { it.dest }.sortedBy { items[it]!!.kind.ordinal }
                             if (mine.isNotEmpty()) {
@@ -246,7 +249,7 @@ object ShareMenuHook {
                         val avail = (p.args[0] as List<*>).map { d -> idValue(xn31, d!!.javaClass.getMethod("a").invoke(d)!!) }
                         val cfg = (p.args[1] as List<*>).map { idValue(xn31, it!!) }
                         val res = (p.result as List<*>).map { d -> idValue(xn31, d!!.javaClass.getMethod("a").invoke(d)!!) }
-                        if (cfg.any { it in OUR_IDS } || avail.any { it in OUR_IDS })
+                        if (cfg.any { it in ourIdValues } || avail.any { it in ourIdValues })
                             SpotifyPlusLog.i(T + "filter available=$avail config=$cfg -> kept=$res")
                     }
                 }

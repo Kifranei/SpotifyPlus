@@ -3,6 +3,7 @@ package dev.kifranei.spotifyplus.hook
 import android.app.Application
 import android.media.session.PlaybackState
 import dev.kifranei.spotifyplus.BuildConfig
+import dev.kifranei.spotifyplus.lyrics.HanScript
 import dev.kifranei.spotifyplus.lyrics.LyriconMapper
 import dev.kifranei.spotifyplus.lyrics.SpLyrics
 import dev.kifranei.spotifyplus.net.HeaderStore
@@ -73,8 +74,20 @@ object LyricsBridgeHook : PlaybackHook.Listener {
         SpotifyHost.io.execute { fetchAndPush(t) }
     }
 
+    /** Follows the host's own translation selection when known; falls back to module pref / system locale. */
     private fun language(): String =
-        prefs.lyricsLanguage.ifBlank { Locale.getDefault().toLanguageTag() }
+        apiLanguage(TranslationFollowHook.language ?: prefs.lyricsLanguage.ifBlank { Locale.getDefault().toLanguageTag() })
+
+    /**
+     * color-lyrics does not understand script subtags: clientLanguage=zh-Hans/zh-Hant both degrade to a generic
+     * "zh" translation (same content regardless of script). Map script selections to the region tags the API
+     * actually distinguishes (zh-CN simplified / zh-TW traditional).
+     */
+    private fun apiLanguage(tag: String): String = when (tag.lowercase()) {
+        "zh-hans", "zh-cn-hans" -> "zh-CN"
+        "zh-hant", "zh-tw-hant", "zh-hk-hant" -> "zh-TW"
+        else -> tag
+    }
 
     private fun fetchAndPush(t: PlaybackHook.Track) {
         // The host's auth headers appear after its first spclient call; wait a little for them.
@@ -95,8 +108,28 @@ object LyricsBridgeHook : PlaybackHook.Listener {
 
     private fun push(t: PlaybackHook.Track, lyr: SpLyrics) {
         val player = provider?.player ?: return
-        val shown = if (prefs.lyricsTranslation) lyr else lyr.copy(lines = lyr.lines.map { it.copy(translation = null) })
+        // translation reaches Lyricon only when enabled in module prefs AND not switched off in Spotify itself
+        val wantTr = prefs.lyricsTranslation && !TranslationFollowHook.off
+        var shown = if (wantTr) lyr else lyr.copy(lines = lyr.lines.map { it.copy(translation = null) })
+        // color-lyrics serves one generic "zh" block; convert the script client-side toward the user's selection
+        // (idempotent when already correct — output script always matches the pick regardless of upstream data)
+        if (wantTr && lyr.translationLanguage?.startsWith("zh") == true) {
+            val target = when (TranslationFollowHook.language?.lowercase()) {
+                "zh-hans" -> HanScript.Target.SIMPLIFIED
+                "zh-hant" -> HanScript.Target.TRADITIONAL
+                else -> null
+            }
+            if (target != null) shown = shown.copy(lines = shown.lines.map { l ->
+                l.translation?.let { l.copy(translation = HanScript.convert(it, target)) } ?: l
+            })
+        }
         player.setSong(LyriconMapper.toSong(t.id, t.title, t.artist, t.durationMs, shown))
-        player.setDisplayTranslation(prefs.lyricsTranslation && lyr.hasTranslation)
+        player.setDisplayTranslation(wantTr && lyr.hasTranslation)
+    }
+
+    /** Called by TranslationFollowHook when the user changes translation language / toggles it in Spotify. */
+    fun onTranslationSelectionChanged() {
+        synchronized(cache) { cache.clear() }  // translations are language-specific: refetch
+        currentId?.let { id -> PlaybackHook.lastTrack?.takeIf { it.id == id }?.let { t -> onTrack(t) } }
     }
 }

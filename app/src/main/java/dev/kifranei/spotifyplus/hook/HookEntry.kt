@@ -112,6 +112,7 @@ class HookEntry : XposedModule() {
 
     /** Hooks that need obfuscated names: version table first, DexKit re-resolve if a table name fails on device. */
     private fun installResolved(app: Application, cl: ClassLoader, prefs: ModulePrefs) {
+        if (prefs.lyricsBridge) runCatching { TranslationFollowHook.install(app, cl) }
         val wantHeaders = prefs.lyricsBridge || prefs.artistCoverDownload
         val wantMenu = prefs.canvasDownload || prefs.artistCoverDownload || prefs.shareCardEnhance
         val wantShare = prefs.shareCardEnhance

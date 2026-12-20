@@ -20,6 +20,7 @@ DEFAULT_INPUTS = {
     "9.1.90.2270": ["/workspace/apk/sp-x", "/home/box/Downloads/spotify-9.1.90.2270.apk"],
     "9.1.98.521": ["/workspace/apk/sp198/x",
                    "/home/box/Downloads/com.spotify.music_9.1.98.521-148115007_1arch_2dpi_1lang_2eeb5e766b3d3a9bc398ec4fc59fc362_apkmirror.com.apkm"],
+    "9.2.8.2978": ["C:/Users/Croilan/Downloads/com.spotify.music_9.2.8.2978-149442926_minAPI24(arm64-v8a,armeabi-v7a,x86,x86_64)(nodpi)_apkmirror.com.apk"],
 }
 CACHE = os.path.expanduser("~/.cache/spotifyplus-dexidx")
 
@@ -135,6 +136,15 @@ def read_tables():
         tables[m.group(1)] = dict(re.findall(r'"([^"]+)"\s+to\s+"([^"]+)"', m.group(2)))
     return tables
 
+def read_donor_candidates():
+    """Donor id preference lists from HostSymbols.kt — ordered, first existing singleton wins."""
+    src = open(SYMBOLS_KT, encoding="utf8").read()
+    out = {}
+    for key, val in (("share.id.save", "SPARE_ID_SAVE_CANDIDATES"), ("share.id.share", "SPARE_ID_SHARE_CANDIDATES")):
+        m = re.search(val + r'\s*=\s*listOf\(([^)]*)\)', src)
+        out[key] = re.findall(r'"([^"]+)"', m.group(1)) if m else []
+    return out
+
 # ---------------------------------------------------------------- checks
 ACC_STATIC, ACC_SYNTH = 0x8, 0x1000
 LIST, SET, OBJ, STR = "Ljava/util/List;", "Ljava/util/Set;", "Ljava/lang/Object;", "Ljava/lang/String;"
@@ -208,11 +218,12 @@ def verify_table(x, t):
     x.check(base is not None, f"dest base (super.super) = {base and jname(base)}")
     aown = x.a_owner(D(dn), idt)
     x.check(aown is not None, f"a() owner (invoke target for destination.a()) = {aown and jname(aown)}")
-    # ids
-    for key, val in (("share.id.save", "qr-code"), ("share.id.share", "spotify-on-platform-users-nearby")):
+    # ids — donor candidates (ordered): the table entry must resolve to a singleton whose value is one of the candidates
+    for key, cands in read_donor_candidates().items():
         c = x.cls(t.get(key))
         x.check(c is not None and c["super"] == idt and x.field(c, "d") is not None and x.field(c, "d")[1] == D(t[key])
-                and any(m["name"] == "<clinit>" and val in m["strs"] for m in c["methods"]), f"{key} {t.get(key)}: id subclass with static d, value \"{val}\"")
+                and any(m["name"] == "<clinit>" and any(v in m["strs"] for v in cands) for m in c["methods"]),
+                f"{key} {t.get(key)}: id subclass with static d, value one of {cands}")
     # resolver
     rc = x.cls(t.get("share.resolver")); rm = [m for m in x.methods(rc, t.get("share.resolver.m")) if m["params"] == (idt,) and m["ret"] == base]
     x.check(bool(rm) and any("Destination with id " in s for s in rm[0]["strs"]), f"share.resolver {t.get('share.resolver')}.{t.get('share.resolver.m')}(id) -> dest base, uses 'Destination with id '")
@@ -264,9 +275,10 @@ def discover(x):
     if not dests: return out
     dd = dests[0]; dest = N[dd]; out["share.dest"] = jname(dd)
     idt = next(m["ret"] for m in dest["methods"] if m["name"] == "a"); base = N[dest["super"]]["super"]; aown = x.a_owner(dd, idt)
-    for key, val in (("share.id.save", "qr-code"), ("share.id.share", "spotify-on-platform-users-nearby")):
-        hit = [cn for cn, m in x.users_of_string(val) if m["name"] == "<clinit>" and N[cn]["super"] == idt]
-        if hit: out[key] = jname(hit[0])
+    for key, cands in read_donor_candidates().items():
+        for val in cands:
+            hit = [cn for cn, m in x.users_of_string(val) if m["name"] == "<clinit>" and N[cn]["super"] == idt]
+            if hit: out[key] = jname(hit[0]); break
     if "share.id.share" in out:
         sid = D(out["share.id.share"])
         op = [(cn, m) for cn, c in N.items() for m in c["methods"] if m["flags"] & ACC_STATIC and m["params"] == (idt,) and m["ret"] == "Z"

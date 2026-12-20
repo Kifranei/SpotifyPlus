@@ -15,7 +15,7 @@
 | ID | 功能 | 入口 | 产物 |
 |----|------|------|------|
 | A | Canvas 下载 | 播放页「更多」菜单项 | 保存 `.mp4` 到相册/Downloads |
-| B | LyricProvider / 词幕桥接 | 后台 MediaSession + color-lyrics | 逐字 + 翻译（有则）推给词幕 |
+| B | LyricProvider / 词幕桥接 | 后台 MediaSession + color-lyrics | 歌词 + 翻译（有则）推给词幕 |
 | C | 艺人封面下载 | 艺人页 / 更多菜单 | 高清艺人图（Halcyon 可用） |
 | D | 分享卡片增强 | 原生分享轮播（歌曲/歌词/MV） | 分享到其他 App + 本地保存位图 |
 
@@ -233,7 +233,7 @@ v2  ColorLyricsResponse{1:LyricsResponse 2:ColorData{background,text,highlightTe
 | 功能 | 代码 | 单测 | 静态确认 | 真机 |
 |------|------|------|----------|------|
 | A Canvas 下载（菜单+TrackStore+MediaStore） | `CanvasHook` `TrackStore` `Actions.downloadCanvas` `MediaSaver` | URL/扩展名解析 | 🟢 键名、🟡 取值时机 | ❌ 未测 |
-| B 词幕桥（逐字+翻译） | `LyricsBridgeHook` `SpotifyLyricsClient` `SpotifyLyricsParser` `LyriconMapper` `HeaderCapture` | v3/v2 解析、翻译对齐、词切片、映射、URL 构造 | 🟢 schema / 🟡 头抓取 | ❌ 未测 |
+| B 词幕桥（歌词+翻译） | `LyricsBridgeHook` `SpotifyLyricsClient` `SpotifyLyricsParser` `LyriconMapper` `HeaderCapture` | v3/v2 解析、翻译对齐、词切片、映射、URL 构造 | 🟢 schema / 🟡 头抓取 | ❌ 未测 |
 | C 艺人封面 | `ArtistCoverHook` `Actions.downloadArtistCover` `ArtistMetadata` | base62→gid、尺寸升级、portrait 解析 | 🟢 键名 / 🔴 metadata 端点 | ❌ 未测 |
 | D 分享卡片导出 | `ShareCardHook` `ShareRegistry` | 文件判定谓词 | 🟢 调用点 / 🔴 chooser 是否带图 | ❌ 未测 |
 | 菜单注入 | `MoreMenuHook` `DexResolver` | — | 🟢 锚点 / 🟡 反射克隆 | ❌ 未测 |

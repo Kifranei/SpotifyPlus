@@ -8,7 +8,7 @@ LSPosed / Xposed 模块：增强 Spotify（`com.spotify.music`）。
 ## 功能（开关见设置页）
 
 1. **Canvas 下载** — 播放页更多菜单保存 Canvas 循环视频  
-2. **词幕 / LyricProvider 桥接** — 逐字歌词 + 翻译（有则）  
+2. **词幕 / LyricProvider 桥接** — 歌词 + 翻译（有则）  
 3. **艺人封面下载** — 高清艺人图（Halcyon 等）  
 4. **分享卡片增强** — 歌曲/歌词/MV 色卡导出分享与本地保存  
 5. **媒体通知「补回」** — HyperOS 恢复收藏／随机／循环（需同时勾选 SystemUI）  
@@ -37,4 +37,4 @@ LSPosed / Xposed 模块：增强 Spotify（`com.spotify.music`）。
 
 SpotifyPlus is an LSPosed module for Spotify Android. Settings use **Miuix** Compose to match HyperOS/MIUI. Features: Canvas save, LyricProvider/词幕 bridge (word-level + translation when available), artist image download, share-card export/save. See DESIGN.md. No DRM audio ripping.
 
-Release: **v1.0.1** — hooks from static analysis of Spotify **9.1.90.2270** and **9.1.98.521** (version-keyed name tables in `HostSymbols.kt`, DexKit discovery for other versions; check with `python3 scripts/verify_host_symbols.py`; see DESIGN.md). Install the release APK in LSPosed, scope `com.spotify.music` and SystemUI.
+Release: **v1.0.2** — hooks from static analysis of Spotify **9.1.90.2270**, **9.1.98.521** and **9.2.8.2978** (version-keyed name tables in `HostSymbols.kt`, DexKit discovery for other versions; check with `python3 scripts/verify_host_symbols.py`; see DESIGN.md). Install the release APK in LSPosed, scope `com.spotify.music` and SystemUI.
